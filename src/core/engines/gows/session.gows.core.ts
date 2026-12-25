@@ -31,6 +31,7 @@ import {
 } from '@waha/core/engines/gows/types.group';
 import { messages } from '@waha/core/engines/gows/grpc/gows';
 import {
+  isMutedUntil,
   optional,
   parseJson,
   parseJsonList,
@@ -2653,6 +2654,20 @@ export class WhatsappSessionGoWSCore extends WhatsappSession {
   }
 
   @Activity()
+  public async getContactAbout(query: ContactQuery) {
+    const jid = await this.hooks.wid.chat.promise(
+      query.contactId,
+      'getContactAbout',
+    );
+    const request = new messages.EntityByIdRequest({
+      session: this.session,
+      id: jid,
+    });
+    const response = await promisify(this.client.GetContactAbout)(request);
+    return { about: response.value };
+  }
+
+  @Activity()
   public async fetchMessageCapping(): Promise<MessageCappingData> {
     const response = await promisify(this.client.FetchMessageCapping)(
       this.session,
@@ -2805,6 +2820,12 @@ export class WhatsappSessionGoWSCore extends WhatsappSession {
       conversationTimestamp: parseTimestampToSeconds(
         chat.ConversationTimestamp,
       ),
+      // Not set if the engine could not read them
+      archived: chat.Archived,
+      pinned: chat.Pinned,
+      isMuted: isMutedUntil(chat.MutedUntil),
+      // Unix seconds, 0 - not muted, -1 - muted forever
+      muteExpiration: chat.MutedUntil,
     };
   }
 
@@ -3043,6 +3064,27 @@ export class WhatsappSessionGoWSCore extends WhatsappSession {
       read: false,
     });
     await promisify(this.client.MarkChatUnread)(request);
+    return { success: true };
+  }
+
+  @Activity()
+  public async chatsArchiveChat(chatId: string): Promise<any> {
+    return this.setChatArchived(chatId, true);
+  }
+
+  @Activity()
+  public async chatsUnarchiveChat(chatId: string): Promise<any> {
+    return this.setChatArchived(chatId, false);
+  }
+
+  private async setChatArchived(chatId: string, archive: boolean) {
+    const jid = await this.hooks.wid.chat.promise(chatId, 'setChatArchived');
+    const request = new messages.ChatArchiveRequest({
+      session: this.session,
+      jid: jid,
+      archive: archive,
+    });
+    await promisify(this.client.ArchiveChat)(request);
     return { success: true };
   }
 

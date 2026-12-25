@@ -40,3 +40,16 @@ export function statusToAck(status: MessageStatus): WAMessageAck | null {
   }
   return null;
 }
+
+/**
+ * Unix seconds, 0 - not muted, -1 - muted forever
+ */
+export function isMutedUntil(
+  mutedUntil: number | undefined,
+  now: number = Date.now(),
+): boolean | undefined {
+  if (mutedUntil === undefined) {
+    return undefined;
+  }
+  return mutedUntil < 0 || mutedUntil * 1000 > now;
+}
